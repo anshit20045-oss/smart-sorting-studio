@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Sorting Studio - DAA Project</title>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --panel-bg: #1e293b;
+            --text-main: #f8fafc;
+            --accent: #3b64f6;
+            --bar-default: #60a5fa;
+            --bar-compare: #f87171;
+            --bar-sorted: #34d399;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        h1 { margin-top: 0; color: var(--accent); }
+        .controls-container {
+            background: var(--panel-bg);
+            padding: 20px;
+            border-radius: 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 20px;
+            width: 800px;
+            max-width: 100%;
+        }
+        .buttons {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        button {
+            background-color: var(--accent);
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.2s;
+        }
+        button:hover { background-color: #2563eb; }
+        button:disabled { background-color: #475569; cursor: not-allowed; }
+        .smart-btn { background-color: #10b981; font-size: 1.1em;}
+        .smart-btn:hover { background-color: #059669; }
+        
+        .sliders-group {
+            display: flex;
+            align-items: center;
+            gap: 30px;
+            background: #0f172a;
+            padding: 15px 25px;
+            border-radius: 8px;
+            width: 90%;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+        .control-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        input[type="range"] {
+            width: 150px;
+            cursor: pointer;
+        }
+        input[type="number"] {
+            width: 70px;
+            padding: 5px;
+            border-radius: 5px;
+            border: 1px solid #475569;
+            background-color: var(--panel-bg);
+            color: white;
+            font-size: 1em;
+            text-align: center;
+        }
+
+        .dashboard {
+            display: flex;
+            gap: 50px;
+            margin-bottom: 20px;
+            font-size: 1.2em;
+            background: var(--panel-bg);
+            padding: 15px 30px;
+            border-radius: 10px;
+            width: 800px;
+            max-width: 100%;
+            justify-content: center;
+            box-sizing: border-box;
+        }
+        .highlight { color: #facc15; font-weight: bold; }
+
+        #array-container {
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            height: 400px;
+            width: 800px;
+            max-width: 100%;
+            background: var(--panel-bg);
+            border-radius: 10px;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        .bar {
+            background-color: var(--bar-default);
+            flex: 1; /* This makes the bars dynamically resize to fit the container */
+            margin: 0 1px; /* Replaces the old gap for better dynamic scaling */
+            border-radius: 3px 3px 0 0;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>🧠 Smart Sorting Studio</h1>
+    
+    <div class="controls-container">
+        <div class="buttons">
+            <button onclick="generateData('random')" id="btn-random">1. Generate Random</button>
+            <button onclick="generateData('nearly_sorted')" id="btn-sorted">2. Generate Nearly Sorted</button>
+            <button onclick="generateData('duplicates')" id="btn-dups">3. Generate High Duplicates</button>
+            <button onclick="executeSmartSort()" class="smart-btn" id="btn-sort">🚀 Run Smart Sort Engine</button>
+        </div>
+        
+        <div class="sliders-group">
+            <div class="control-item">
+                <label for="size-input"><strong>Array Size:</strong></label>
+                <input type="number" id="size-input" min="5" max="300" value="50">
+            </div>
+            <div class="control-item">
+                <label for="speed-slider"><strong>Animation Delay:</strong> <span id="speed-val" class="highlight">30</span> ms</label>
+                <span>Fast</span>
+                <input type="range" id="speed-slider" min="1" max="200" value="30" dir="rtl">
+                <span>Slow</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="dashboard">
+        <div>Algorithm: <span id="algo-name" class="highlight">Awaiting Data...</span></div>
+        <div>Array Size: <span id="array-size" class="highlight">0</span></div>
+    </div>
+
+    <div id="array-container"></div>
+
+    <script>
+        let array = [];
+        let isSorting = false;
+
+        // --- Handle Controls ---
+        const speedSlider = document.getElementById('speed-slider');
+        const speedValDisplay = document.getElementById('speed-val');
+        const sizeInput = document.getElementById('size-input');
+        
+        speedSlider.addEventListener('input', function() {
+            speedValDisplay.innerText = this.value;
+        });
+
+        // Regenerate data automatically if user changes the size manually
+        sizeInput.addEventListener('change', function() {
+            if(!isSorting) generateData('random');
+        });
+
+        function getDelay() {
+            return parseInt(speedSlider.value);
+        }
+
+        // Safe fetch for dynamic size (prevents crashing the browser with huge numbers)
+        function getArraySize() {
+            let size = parseInt(sizeInput.value);
+            if (isNaN(size) || size < 5) size = 5;
+            if (size > 300) size = 300; 
+            sizeInput.value = size; // Reset input field if they typed something invalid
+            return size;
+        }
+
+        const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+        // --- 1. Data Generation ---
+        function generateData(type) {
+            if (isSorting) return;
+            array = [];
+            const container = document.getElementById('array-container');
+            container.innerHTML = '';
+            
+            const currentSize = getArraySize();
+
+            for (let i = 0; i < currentSize; i++) {
+                let val;
+                if (type === 'random') {
+                    val = Math.floor(Math.random() * 350) + 10;
+                } else if (type === 'nearly_sorted') {
+                    // Adjust sorting formula based on dynamic size so it fits visually
+                    val = (i * (350 / currentSize)) + 10; 
+                    if (Math.random() > 0.8) val = Math.floor(Math.random() * 350) + 10;
+                } else if (type === 'duplicates') {
+                    const choices = [50, 150, 250]; 
+                    val = choices[Math.floor(Math.random() * choices.length)];
+                }
+                array.push(val);
+
+                const bar = document.createElement('div');
+                bar.classList.add('bar');
+                bar.style.height = `${val}px`;
+                container.appendChild(bar);
+            }
+            
+            document.getElementById('array-size').innerText = array.length;
+            document.getElementById('algo-name').innerText = "Analyzing...";
+            document.getElementById('algo-name').style.color = "#94a3b8";
+        }
+
+        // --- 2. The Smart Logic Engine ---
+        function analyzeData(arr) {
+            let n = arr.length;
+            let inversions = 0;
+            for (let i = 0; i < n - 1; i++) {
+                if (arr[i] > arr[i + 1]) inversions++;
+            }
+            let sortedPercentage = 1.0 - (inversions / (n > 1 ? n - 1 : 1));
+
+            let uniqueElements = new Set(arr).size;
+            let duplicateRatio = 1.0 - (uniqueElements / n);
+
+            // Added size metric into the logic! 
+            if (n <= 20 || sortedPercentage > 0.85) {
+                return { id: 'insertion', name: 'Insertion Sort (O(n) Best / Small Size)' };
+            } else if (duplicateRatio > 0.50) {
+                return { id: 'quick', name: 'Quick Sort (High Duplicates)' };
+            } else {
+                return { id: 'merge', name: 'Merge Sort (General O(n log n))' };
+            }
+        }
+
+        // --- 3. Execution & Visualization ---
+        function toggleButtons(disabled) {
+            document.getElementById('btn-random').disabled = disabled;
+            document.getElementById('btn-sorted').disabled = disabled;
+            document.getElementById('btn-dups').disabled = disabled;
+            document.getElementById('btn-sort').disabled = disabled;
+            document.getElementById('size-input').disabled = disabled;
+            isSorting = disabled;
+        }
+
+        async function executeSmartSort() {
+            if (array.length === 0 || isSorting) return;
+            toggleButtons(true);
+
+            const decision = analyzeData(array);
+            const algoLabel = document.getElementById('algo-name');
+            algoLabel.innerText = decision.name;
+            algoLabel.style.color = "#facc15"; 
+
+            let bars = document.getElementsByClassName('bar');
+
+            if (decision.id === 'insertion') {
+                await insertionSort(bars);
+            } else if (decision.id === 'quick') {
+                await quickSort(bars, 0, array.length - 1);
+            } else if (decision.id === 'merge') {
+                await mergeSort(bars, 0, array.length - 1);
+            }
+
+            for(let i = 0; i < bars.length; i++){
+                bars[i].style.backgroundColor = 'var(--bar-sorted)';
+            }
+            toggleButtons(false);
+        }
+
+        // --- 4. Sorting Algorithms ---
+        async function insertionSort(bars) {
+            for (let i = 1; i < array.length; i++) {
+                let key = array[i];
+                let j = i - 1;
+                bars[i].style.backgroundColor = 'var(--bar-compare)';
+                await sleep(getDelay());
+
+                while (j >= 0 && array[j] > key) {
+                    bars[j].style.backgroundColor = 'var(--bar-compare)';
+                    array[j + 1] = array[j];
+                    bars[j + 1].style.height = `${array[j]}px`;
+                    await sleep(getDelay());
+                    bars[j].style.backgroundColor = 'var(--bar-default)';
+                    j--;
+                }
+                array[j + 1] = key;
+                bars[j + 1].style.height = `${key}px`;
+                bars[i].style.backgroundColor = 'var(--bar-default)';
+            }
+        }
+
+        async function partition(bars, low, high) {
+            let pivot = array[high];
+            let i = low - 1;
+            bars[high].style.backgroundColor = 'var(--bar-compare)'; 
+
+            for (let j = low; j < high; j++) {
+                bars[j].style.backgroundColor = '#fcd34d'; 
+                await sleep(getDelay());
+
+                if (array[j] < pivot) {
+                    i++;
+                    let temp = array[i];
+                    array[i] = array[j];
+                    array[j] = temp;
+                    bars[i].style.height = `${array[i]}px`;
+                    bars[j].style.height = `${array[j]}px`;
+                }
+                bars[j].style.backgroundColor = 'var(--bar-default)';
+            }
+            let temp = array[i + 1];
+            array[i + 1] = array[high];
+            array[high] = temp;
+            bars[i + 1].style.height = `${array[i + 1]}px`;
+            bars[high].style.height = `${array[high]}px`;
+            bars[high].style.backgroundColor = 'var(--bar-default)';
+
+            return i + 1;
+        }
+
+        async function quickSort(bars, low, high) {
+            if (low < high) {
+                let pi = await partition(bars, low, high);
+                await quickSort(bars, low, pi - 1);
+                await quickSort(bars, pi + 1, high);
+            }
+        }
+
+        async function merge(bars, l, m, r) {
+            let n1 = m - l + 1;
+            let n2 = r - m;
+            let L = new Array(n1);
+            let R = new Array(n2);
+
+            for (let i = 0; i < n1; i++) L[i] = array[l + i];
+            for (let j = 0; j < n2; j++) R[j] = array[m + 1 + j];
+
+            let i = 0, j = 0, k = l;
+
+            while (i < n1 && j < n2) {
+                bars[k].style.backgroundColor = 'var(--bar-compare)';
+                await sleep(getDelay());
+                if (L[i] <= R[j]) {
+                    array[k] = L[i];
+                    bars[k].style.height = `${array[k]}px`;
+                    i++;
+                } else {
+                    array[k] = R[j];
+                    bars[k].style.height = `${array[k]}px`;
+                    j++;
+                }
+                bars[k].style.backgroundColor = 'var(--bar-default)';
+                k++;
+            }
+            while (i < n1) {
+                array[k] = L[i];
+                bars[k].style.height = `${array[k]}px`;
+                k++; i++;
+            }
+            while (j < n2) {
+                array[k] = R[j];
+                bars[k].style.height = `${array[k]}px`;
+                k++; j++;
+            }
+        }
+
+        async function mergeSort(bars, l, r) {
+            if (l >= r) return;
+            let m = l + Math.floor((r - l) / 2);
+            await mergeSort(bars, l, m);
+            await mergeSort(bars, m + 1, r);
+            await merge(bars, l, m, r);
+        }
+
+        // Initialize empty state
+        window.onload = () => generateData('random');
+    </script>
+</body>
+</html>
